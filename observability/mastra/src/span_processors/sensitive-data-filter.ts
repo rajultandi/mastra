@@ -37,7 +37,7 @@ export interface SensitiveDataFilterOptions {
    * List of sensitive field names to redact.
    * Matching is case-insensitive and normalizes separators (`api-key`, `api_key`, `Api Key` → `apikey`).
    *
-   * Defaults include: password, token, secret, key, apikey, auth, authorization,
+   * Defaults include: password, token, secret, apikey, auth, authorization,
    * bearer, bearertoken, jwt, credential, clientsecret, privatekey, refresh, ssn.
    */
   sensitiveFields?: string[];
@@ -92,7 +92,6 @@ export class SensitiveDataFilter implements SpanOutputProcessor {
         'password',
         'token',
         'secret',
-        'key',
         'apikey',
         'auth',
         'authorization',

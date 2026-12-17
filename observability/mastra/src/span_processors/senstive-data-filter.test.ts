@@ -268,7 +268,7 @@ describe('Tracing', () => {
             keyword: 'search-term', // Should NOT be redacted (normalizes to "keyword", not "key")
             keystone: 'architecture', // Should NOT be redacted (normalizes to "keystone", not "key")
             monkey: 'business', // Should NOT be redacted (normalizes to "monkey", not "key")
-            key: 'secret', // Should be redacted (normalizes to "key")
+            key: 'item-1', // Should NOT be redacted: a bare "key" is not in the defaults (#33738)
           },
           observabilityInstance: {} as any,
           end: () => {},
@@ -293,12 +293,12 @@ describe('Tracing', () => {
         expect(attributes?.['keyword']).toBe('search-term');
         expect(attributes?.['keystone']).toBe('architecture');
         expect(attributes?.['monkey']).toBe('business');
+        expect(attributes?.['key']).toBe('item-1');
 
         // Check that exact matches after normalization ARE redacted
         expect(attributes?.['token']).toBe('[REDACTED]');
         expect(attributes?.['apikey']).toBe('[REDACTED]');
         expect(attributes?.['api_key']).toBe('[REDACTED]'); // api_key normalizes to apikey
-        expect(attributes?.['key']).toBe('[REDACTED]');
 
         // Check other fields
         expect(attributes?.['model']).toBe('gpt-4');
@@ -1025,6 +1025,38 @@ describe('Tracing', () => {
           expect(exported?.['user']?.['password']).toBe('[REDACTED]');
         }
         expect(testExporter.events.length).toBeGreaterThan(0);
+      });
+
+      // A bare `key` is usually data (item ids, cache keys), not a credential. (#33738)
+      it('keeps a data field named key readable in a tool span while credential keys stay redacted (#33738)', () => {
+        const tracing = new DefaultObservabilityInstance({
+          serviceName: 'test-tracing',
+          name: 'test-instance',
+          sampling: { type: SamplingStrategyType.ALWAYS },
+          exporters: [testExporter],
+          spanOutputProcessors: [new SensitiveDataFilter()],
+        });
+
+        const span = tracing.startSpan({
+          type: SpanType.TOOL_CALL,
+          name: 'knowledge_sequence',
+          input: {
+            type: 'fact',
+            title: 'Zapping rules',
+            properties: { key: 'zapping-rules' },
+            apiKey: 'sk-live-123',
+            private_key: 'pk-456',
+          },
+        });
+        span.end();
+
+        expect(testExporter.events.length).toBeGreaterThan(0);
+        for (const event of testExporter.events) {
+          const input = event.exportedSpan.input as any;
+          expect(input.properties.key).toBe('zapping-rules');
+          expect(input.apiKey).toBe('[REDACTED]');
+          expect(input.private_key).toBe('[REDACTED]');
+        }
       });
     });
   });
